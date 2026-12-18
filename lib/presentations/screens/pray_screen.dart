@@ -2304,25 +2304,22 @@ Widget _prayGlassAudioMenuPanel({
   );
 }
 
-// --- Tamaño del control triple de misterios (prev · libro · sig.) ------------
+// --- Tamaño de los controles de Misterios y Oraciones (Opción A: 2 filas) ----
 //
-// Texto inferir “Nº misterio”: va dentro del botón (`bottomCaption`).
-// `_prayGlassMysteryTripleTotalWidth`: ancho de la banda de iconos.
+// Cada tarjeta tiene 2 niveles bien diferenciados para facilitar el toque en
+// celular sin errores de puntería:
+// • Fila superior ([_prayGlassCardPrimaryHeight]): acción principal (libro o
+//   play/stop) junto con el título dorado. Todo el bloque superior es táctil.
+// • Fila inferior ([_prayGlassCardNavHeight]): flechas anterior (<) y
+//   siguiente (>) divididas mitad y mitad, con al menos 48 px de alto y ~68 px
+//   de ancho cada una.
 //
-// • [_prayGlassMysteryTripleBarSize] — alto de la píldora y diámetro del círculo del libro.
-// • [_prayGlassMysteryTripleChevronSlot] — ancho de cada zona táctil de la flecha.
-// • [_prayGlassMysteryTripleBookGap] — separación flecha ↔ libro (sin líneas divisorias).
-// [_prayGlassMysteryTripleTotalWidth] se deriva para alinear el texto de arriba.
-//
-const double _prayGlassMysteryTripleBarSize = AppPrayGlass.roundButtonSize;
-const double _prayGlassMysteryTripleChevronSlot = 28;
-const double _prayGlassMysteryTripleBookGap = 0;
-const double _prayGlassMysteryTripleTotalWidth =
-    _prayGlassMysteryTripleChevronSlot * 2 +
-    _prayGlassMysteryTripleBookGap * 2 +
-    _prayGlassMysteryTripleBarSize;
+const double _prayGlassMysteryTripleTotalWidth = 136.0;
+const double _prayGlassCardPrimaryHeight = 64.0;
+const double _prayGlassCardNavHeight = 48.0;
 
-/// Prev · ver misterio (libro) · sig.; texto dorado opcional arriba de la línea inferior.
+/// Tarjeta glass de Misterios (Opción A: 2 filas).
+/// Arriba: botón principal ancho (libro + etiqueta). Abajo: `<` | `>` anchos.
 Widget _prayGlassMysteryTripleBar({
   Key? widgetKey,
   required bool clusterEnabled,
@@ -2333,45 +2330,47 @@ Widget _prayGlassMysteryTripleBar({
   required VoidCallback onBook,
   required VoidCallback? onNext,
 }) {
-  final double h = _prayGlassMysteryTripleBarSize;
-  final double w = _prayGlassMysteryTripleTotalWidth;
-  final double slot = _prayGlassMysteryTripleChevronSlot;
-  final double gap = _prayGlassMysteryTripleBookGap;
+  const double w = _prayGlassMysteryTripleTotalWidth;
   final bool showCaption =
       bottomCaption != null && bottomCaption.trim().isNotEmpty;
-  // Tamaño constante: el contenedor reserva siempre el espacio del texto inferior
-  // («Nº misterio») y usa siempre [AppPrayGlass.pillRadius], de modo que mide lo
-  // mismo desde el inicio que cuando muestra la etiqueta.
   final BorderRadius outerClip = BorderRadius.circular(AppPrayGlass.pillRadius);
+  final Color dividerColor = AppPrayGlass.borderLight.withValues(alpha: 0.45);
+  final Color splashColor = Colors.white.withValues(alpha: 0.22);
+  final Color highlightColor = Colors.white.withValues(alpha: 0.12);
 
-  Widget sideTap({
+  Widget navHalfButton({
     required String tooltip,
     required IconData icon,
     required bool active,
     required VoidCallback? onTap,
     required BorderRadius splashRadius,
-    required Alignment iconAlignment,
   }) {
-    return Tooltip(
-      message: tooltip,
-      child: SizedBox(
-        width: slot,
-        height: h,
+    final bool enabled = clusterEnabled && active && onTap != null;
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: clusterEnabled && active ? onTap : null,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onTap();
+                  }
+                : null,
             borderRadius: splashRadius,
-            child: Align(
-              alignment: iconAlignment,
-              child: IconTheme(
-                data: const IconThemeData(
-                  color: AppPrayGlass.onGlassText,
-                  size: 24,
-                ),
+            splashColor: splashColor,
+            highlightColor: highlightColor,
+            child: SizedBox(
+              height: _prayGlassCardNavHeight,
+              child: Center(
                 child: Opacity(
-                  opacity: clusterEnabled && active ? 1 : 0.42,
-                  child: Icon(icon),
+                  opacity: enabled ? 1.0 : 0.38,
+                  child: Icon(
+                    icon,
+                    color: AppPrayGlass.onGlassText,
+                    size: 28,
+                  ),
                 ),
               ),
             ),
@@ -2402,91 +2401,93 @@ Widget _prayGlassMysteryTripleBar({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: h,
-                width: w,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    sideTap(
-                      tooltip: 'Misterio anterior',
-                      icon: Icons.chevron_left,
-                      active: canGoPrevious,
-                      onTap: onPrevious,
-                      splashRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(AppPrayGlass.pillRadius),
-                        bottomLeft: Radius.zero,
-                        topRight: Radius.zero,
-                        bottomRight: Radius.zero,
-                      ),
-                      iconAlignment: Alignment.centerRight,
+              // FILA SUPERIOR: Botón principal ancho (Libro + etiqueta)
+              Tooltip(
+                message: 'Ver meditación del misterio',
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(AppPrayGlass.pillRadius - 1),
+                    topRight: Radius.circular(AppPrayGlass.pillRadius - 1),
+                  ),
+                  child: InkWell(
+                    onTap: clusterEnabled
+                        ? () {
+                            HapticFeedback.lightImpact();
+                            onBook();
+                          }
+                        : null,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(AppPrayGlass.pillRadius),
+                      topRight: Radius.circular(AppPrayGlass.pillRadius),
                     ),
-                    SizedBox(width: gap),
-                    SizedBox(
-                      width: h - 30,
-                      height: h,
-                      child: Tooltip(
-                        message: 'Ver meditación del misterio',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: clusterEnabled ? onBook : null,
-                            child: Center(
-                              child: IconTheme(
-                                data: IconThemeData(
-                                  color: AppPrayGlass.onGlassText.withValues(
-                                    alpha: clusterEnabled ? 1 : 0.42,
-                                  ),
-                                  size: 22,
+                    splashColor: splashColor,
+                    highlightColor: highlightColor,
+                    child: SizedBox(
+                      height: _prayGlassCardPrimaryHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.menu_book_rounded,
+                              color: AppPrayGlass.onGlassText.withValues(
+                                alpha: clusterEnabled ? 1.0 : 0.42,
+                              ),
+                              size: 26,
+                            ),
+                            const SizedBox(height: 3),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                showCaption ? bottomCaption : 'Misterios',
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontFamily: 'PlayfairDisplay',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.1,
+                                  color:
+                                      AppColors.colorCircularProgressIndicator,
                                 ),
-                                child: const Icon(Icons.menu_book_rounded),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ),
-                    SizedBox(width: gap),
-                    sideTap(
+                  ),
+                ),
+              ),
+              // Separador horizontal entre acción principal y flechas
+              Container(height: 1, color: dividerColor),
+              // FILA INFERIOR: Flechas anterior / siguiente (mitad y mitad)
+              SizedBox(
+                height: _prayGlassCardNavHeight,
+                child: Row(
+                  children: [
+                    navHalfButton(
+                      tooltip: 'Misterio anterior',
+                      icon: Icons.chevron_left_rounded,
+                      active: canGoPrevious,
+                      onTap: onPrevious,
+                      splashRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(AppPrayGlass.pillRadius),
+                      ),
+                    ),
+                    Container(width: 1, height: _prayGlassCardNavHeight, color: dividerColor),
+                    navHalfButton(
                       tooltip: 'Misterio siguiente',
-                      icon: Icons.chevron_right,
+                      icon: Icons.chevron_right_rounded,
                       active: canGoNext,
                       onTap: onNext,
                       splashRadius: const BorderRadius.only(
-                        topRight: Radius.circular(AppPrayGlass.pillRadius),
-                        bottomRight: Radius.zero,
-                        topLeft: Radius.zero,
-                        bottomLeft: Radius.zero,
+                        bottomRight: Radius.circular(AppPrayGlass.pillRadius),
                       ),
-                      iconAlignment: Alignment.centerLeft,
                     ),
                   ],
-                ),
-              ),
-              // Siempre reservamos el espacio del texto inferior para que el
-              // contenedor mida lo mismo con o sin la etiqueta «Nº misterio».
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                child: SizedBox(
-                  width: w,
-                  // Alto fijo para 2 líneas (13px × 1.08 × 2 ≈ 28px): así el
-                  // contenedor mide igual aunque no haya etiqueta.
-                  height: 28,
-                  child: Text(
-                    showCaption ? bottomCaption : '',
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'PlayfairDisplay',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 1.08,
-                      color: AppColors.colorCircularProgressIndicator,
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -2497,17 +2498,9 @@ Widget _prayGlassMysteryTripleBar({
   );
 }
 
-/// Contenedor glass unificado de reproducción: anterior · play/stop · siguiente.
-///
-/// Replica **exactamente** el estilo del contenedor de misterios
-/// ([_prayGlassMysteryTripleBar]): mismo ancho ([_prayGlassMysteryTripleTotalWidth]),
-/// alto ([AppPrayGlass.roundButtonSize]), [AppPrayGlass.pillRadius], tinte
-/// [AppPrayGlass.frostedTint], borde [AppPrayGlass.borderLight] y el mismo
-/// [BackdropFilter] con [AppPrayGlass.blurSigma]. Así ambos contenedores quedan
-/// simétricos a izquierda y derecha de la fila inferior.
-///
-/// Los iconos van **sin fondo circular individual** (transparentes), centrados y
-/// distribuidos con [MainAxisAlignment.spaceEvenly].
+/// Tarjeta glass de Oraciones / Reproducción (Opción A: 2 filas).
+/// Replica exactamente las dimensiones de [_prayGlassMysteryTripleBar]:
+/// Arriba: botón principal ancho (play/stop + etiqueta). Abajo: `<` | `>` anchos.
 Widget _prayGlassPlaybackTripleBar({
   Key? widgetKey,
   required Key prevButtonKey,
@@ -2519,75 +2512,41 @@ Widget _prayGlassPlaybackTripleBar({
   required VoidCallback onPlayPause,
   required VoidCallback onNext,
 }) {
-  final double h = _prayGlassMysteryTripleBarSize;
-  final double w = _prayGlassMysteryTripleTotalWidth;
+  const double w = _prayGlassMysteryTripleTotalWidth;
   final BorderRadius outerClip = BorderRadius.circular(AppPrayGlass.pillRadius);
+  final Color dividerColor = AppPrayGlass.borderLight.withValues(alpha: 0.45);
+  final Color splashColor = Colors.white.withValues(alpha: 0.22);
+  final Color highlightColor = Colors.white.withValues(alpha: 0.12);
 
-  final double slot = _prayGlassMysteryTripleChevronSlot;
-  final double gap = _prayGlassMysteryTripleBookGap;
-
-  // Mismo esquema que el grupo de misterios: slots laterales estrechos
-  // ([slot]) para las flechas y un slot central para play/stop. Así no hay
-  // overflow dentro del ancho fijo ([w]) del contenedor.
-  Widget sideTap({
+  Widget navHalfButton({
     required Key key,
     required String tooltip,
     required IconData icon,
     required VoidCallback onTap,
     required BorderRadius splashRadius,
-    required Alignment iconAlignment,
   }) {
-    return Tooltip(
-      message: tooltip,
-      child: SizedBox(
-        width: slot,
-        height: h,
-        child: Material(
-          key: key,
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: splashRadius,
-            child: Align(
-              alignment: iconAlignment,
-              child: IconTheme(
-                data: const IconThemeData(
-                  color: AppPrayGlass.onGlassText,
-                  size: 24,
-                ),
-                child: Icon(icon),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget centerTap({
-    required Key key,
-    required String tooltip,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return SizedBox(
-      width: h - 30,
-      height: h,
+    return Expanded(
       child: Tooltip(
         message: tooltip,
         child: Material(
           key: key,
           color: Colors.transparent,
           child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Center(
-              child: IconTheme(
-                data: const IconThemeData(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onTap();
+            },
+            borderRadius: splashRadius,
+            splashColor: splashColor,
+            highlightColor: highlightColor,
+            child: SizedBox(
+              height: _prayGlassCardNavHeight,
+              child: Center(
+                child: Icon(
+                  icon,
                   color: AppPrayGlass.onGlassText,
-                  size: 22,
+                  size: 28,
                 ),
-                child: Icon(icon),
               ),
             ),
           ),
@@ -2606,9 +2565,6 @@ Widget _prayGlassPlaybackTripleBar({
           sigmaX: AppPrayGlass.blurSigma,
           sigmaY: AppPrayGlass.blurSigma,
         ),
-        // Sin altura fija: el contenedor se ajusta a su [Column] igual que el
-        // de misterios (fila de iconos h + texto 28 + padding 6), evitando
-        // cualquier overflow vertical y quedando simétrico.
         child: Container(
           width: w,
           decoration: BoxDecoration(
@@ -2620,76 +2576,99 @@ Widget _prayGlassPlaybackTripleBar({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: h,
-                width: w,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    sideTap(
-                      key: prevButtonKey,
-                      tooltip: 'Oración anterior',
-                      icon: Icons.chevron_left,
-                      onTap: onPrevious,
-                      splashRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(AppPrayGlass.pillRadius),
-                        bottomLeft: Radius.zero,
-                        topRight: Radius.zero,
-                        bottomRight: Radius.zero,
-                      ),
-                      iconAlignment: Alignment.centerRight,
+              // FILA SUPERIOR: Botón principal ancho (Play/Stop + etiqueta)
+              Tooltip(
+                message: isPlaying ? 'Detener' : 'Reproducir',
+                child: Material(
+                  key: playButtonKey,
+                  color: isPlaying
+                      ? AppColors.colorCircularProgressIndicator
+                          .withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.06),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(AppPrayGlass.pillRadius - 1),
+                    topRight: Radius.circular(AppPrayGlass.pillRadius - 1),
+                  ),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      onPlayPause();
+                    },
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(AppPrayGlass.pillRadius),
+                      topRight: Radius.circular(AppPrayGlass.pillRadius),
                     ),
-                    SizedBox(width: gap),
-                    centerTap(
-                      key: playButtonKey,
-                      tooltip: isPlaying ? 'Detener' : 'Reproducir',
-                      icon: isPlaying
-                          ? Icons.stop_rounded
-                          : Icons.play_arrow_rounded,
-                      onTap: onPlayPause,
-                    ),
-                    SizedBox(width: gap),
-                    sideTap(
-                      key: nextButtonKey,
-                      tooltip: 'Oración siguiente',
-                      icon: Icons.chevron_right,
-                      onTap: onNext,
-                      splashRadius: const BorderRadius.only(
-                        topRight: Radius.circular(AppPrayGlass.pillRadius),
-                        bottomRight: Radius.zero,
-                        topLeft: Radius.zero,
-                        bottomLeft: Radius.zero,
-                      ),
-                      iconAlignment: Alignment.centerLeft,
-                    ),
-                  ],
-                ),
-              ),
-              // Etiqueta inferior opcional. Si no se pasa [bottomCaption] el
-              // contenedor queda con la altura justa de los botones (h), sin
-              // reservar espacio de texto.
-              if (bottomCaption != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                  child: SizedBox(
-                    width: w,
-                    height: 28,
-                    child: Text(
-                      bottomCaption,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'PlayfairDisplay',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        height: 1.08,
-                        color: AppColors.colorCircularProgressIndicator,
+                    splashColor: splashColor,
+                    highlightColor: highlightColor,
+                    child: SizedBox(
+                      height: _prayGlassCardPrimaryHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              isPlaying
+                                  ? Icons.stop_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: AppPrayGlass.onGlassText,
+                              size: isPlaying ? 28 : 30,
+                            ),
+                            if (bottomCaption != null) ...[
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  bottomCaption,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontFamily: 'PlayfairDisplay',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.1,
+                                    color: AppColors
+                                        .colorCircularProgressIndicator,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
+              ),
+              // Separador horizontal entre acción principal y flechas
+              Container(height: 1, color: dividerColor),
+              // FILA INFERIOR: Flechas anterior / siguiente (mitad y mitad)
+              SizedBox(
+                height: _prayGlassCardNavHeight,
+                child: Row(
+                  children: [
+                    navHalfButton(
+                      key: prevButtonKey,
+                      tooltip: 'Oración anterior',
+                      icon: Icons.chevron_left_rounded,
+                      onTap: onPrevious,
+                      splashRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(AppPrayGlass.pillRadius),
+                      ),
+                    ),
+                    Container(width: 1, height: _prayGlassCardNavHeight, color: dividerColor),
+                    navHalfButton(
+                      key: nextButtonKey,
+                      tooltip: 'Oración siguiente',
+                      icon: Icons.chevron_right_rounded,
+                      onTap: onNext,
+                      splashRadius: const BorderRadius.only(
+                        bottomRight: Radius.circular(AppPrayGlass.pillRadius),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
