@@ -216,6 +216,13 @@ class _PrayerDialogState extends State<PrayerDialog> {
             : liveState.canGoNext;
 
         return AlertDialog(
+          // Ancla la ventana en la parte inferior para que el contenido crezca
+          // hacia arriba y las flechas `<` / `>` queden siempre fijas en el mismo lugar.
+          alignment: Alignment.bottomCenter,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 12.0,
+            vertical: 16.0,
+          ),
           backgroundColor: const Color.fromRGBO(29, 64, 76, 0.8),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15.0),
@@ -255,53 +262,58 @@ class _PrayerDialogState extends State<PrayerDialog> {
                     ),
                   ],
                 ),
-          content: !showMeditationView
-              ? SingleChildScrollView(
-                  controller: _scrollController,
-                  child: Text(
-                    Data.prayers[displayedPrayer] ?? '',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: Colors.white,
-                      fontSize: 16,
+          content: SizedBox(
+            // Ocupa siempre el máximo ancho disponible de la pantalla (respetando
+            // insetPadding), manteniendo fijas las flechas en horizontal y vertical.
+            width: MediaQuery.sizeOf(context).width,
+            child: !showMeditationView
+                ? SingleChildScrollView(
+                    controller: _scrollController,
+                    child: Text(
+                      Data.prayers[displayedPrayer] ?? '',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: Colors.white,
+                        fontSize: 16,
+                      ),
+                    ),
+                  )
+                : SingleChildScrollView(
+                    controller: _scrollController,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (meditation == null)
+                          Text(
+                            'No pudimos cargar esta meditación en este momento.\nPuedes continuar con la siguiente cuenta.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(color: Colors.white, fontSize: 16),
+                          )
+                        else
+                          Image.asset(
+                            meditation.image,
+                            height: 300,
+                            width: 300,
+                            fit: BoxFit.cover,
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: Text(
+                            meditation == null
+                                ? (liveState.errorMessage.isEmpty
+                                      ? 'Intenta nuevamente en unos segundos.'
+                                      : liveState.errorMessage)
+                                : meditation.scriptural,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(color: Colors.white, fontSize: 16),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                )
-              : SingleChildScrollView(
-                  controller: _scrollController,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (meditation == null)
-                        Text(
-                          'No pudimos cargar esta meditación en este momento.\nPuedes continuar con la siguiente cuenta.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: Colors.white, fontSize: 16),
-                        )
-                      else
-                        Image.asset(
-                          meditation.image,
-                          height: 300,
-                          width: 300,
-                          fit: BoxFit.cover,
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Text(
-                          meditation == null
-                              ? (liveState.errorMessage.isEmpty
-                                    ? 'Intenta nuevamente en unos segundos.'
-                                    : liveState.errorMessage)
-                              : meditation.scriptural,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(color: Colors.white, fontSize: 16),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          ),
           actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           actions: <Widget>[
             Column(
