@@ -113,6 +113,9 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
   final _errorLogService = ErrorLogService();
   final _errorReporter = ErrorReporter();
 
+  late final ValueNotifier<PrayerDialogState> _prayerDialogStateNotifier;
+  bool _autoFollowMysteryInDialog = true;
+
   late final AnimationController _tutorialArrowPulseController;
   late final Animation<double> _tutorialArrowPulse;
 
@@ -134,6 +137,9 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
   void initState() {
     super.initState();
     _audioHandler = ref.read(audioHandlerProvider);
+    _prayerDialogStateNotifier = ValueNotifier<PrayerDialogState>(
+      _buildPrayerDialogState(),
+    );
     WidgetsBinding.instance.addObserver(this);
     _tutorialArrowPulseController = AnimationController(
       vsync: this,
@@ -174,6 +180,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
     _audioSessionButtonDebounceTimer?.cancel();
     _audioSessionButtonDebounceTimer = null;
     _tutorialArrowPulseController.dispose();
+    _prayerDialogStateNotifier.dispose();
     WakelockPlus.disable(); // Desactiva el wakelock (pantalla se apagará)
 
     // Detener el audio al salir de la pantalla (botón atrás)
@@ -204,10 +211,13 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
               setState(() {
                 _counter = hCounter;
                 _orderPrayer = hOrderPrayer;
+                _oldCounter = hCounter;
+                _oldOrderPrayer = hOrderPrayer;
                 if (hOrderMystery != null) _orderMystery = hOrderMystery;
                 _currentPrayers = Data.rosaryBeadSteps[hCounter].prayers;
                 _maybeUpdateMysteryGlassLabelFromPill();
               });
+              _syncPrayerDialogState();
             }
           }
         }
@@ -308,10 +318,12 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
       _counter = c;
       _orderPrayer = snap.orderPrayer;
       _orderMystery = snap.orderMystery;
+      _currentPrayers = Data.rosaryBeadSteps[c].prayers;
       _pendingProgressRestore = true;
       _oldCounter = c;
       _oldOrderPrayer = snap.orderPrayer;
     });
+    _syncHandlerParams();
   }
 
   Future<void> _loadPrefs() async {
@@ -319,17 +331,21 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
         .getPrayerAudioPlaying();
     final backgroundMusicPlaying = await _preferencesService
         .getBackgroundMusicPlaying();
+    final autoFollowMystery = await _preferencesService
+        .getAutoFollowMysteryInDialog();
     await _buildHelpMessageQueueOnce();
     await _tryRestorePrayerProgress();
     if (!mounted) return;
     setState(() {
       _isPrayersAudioPlaying = prayersAudioPlaying;
       _isBackgroundMusicPlaying = backgroundMusicPlaying;
+      _autoFollowMysteryInDialog = autoFollowMystery;
       if (widget.launchFromAlarmAutoStartGuidedAudio) {
         _isPrayersAudioPlaying = true;
         _isplaying = true;
       }
     });
+    _syncPrayerDialogState();
     _maybeAutoStartAlarmGuidedSession();
   }
 
@@ -693,6 +709,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
       setState(() {
         _currentError = error;
       });
+      _syncPrayerDialogState();
       return;
     }
     SnackBarUtils.showInfo(context, error.userMessage);
@@ -743,6 +760,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
       _savePrefs(); // Guarda las preferencias
       _syncHandlerParams();
     });
+    _syncPrayerDialogState();
   }
 
   void _incrementCounter() {
@@ -772,6 +790,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           _isDecrement = false;
           _maybeUpdateMysteryGlassLabelFromPill();
         });
+        _syncPrayerDialogState();
       });
     } else if (_currentPrayers.toString() != prayers.toString() ||
         (_orderMystery != orderMystery)) {
@@ -795,6 +814,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           }
           _maybeUpdateMysteryGlassLabelFromPill();
         });
+        _syncPrayerDialogState();
       });
     }
 
@@ -807,6 +827,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           _oldCounter = _counter;
           _maybeUpdateMysteryGlassLabelFromPill();
         });
+        _syncPrayerDialogState();
       }
     });
   }
@@ -869,17 +890,73 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
     return o.clamp(1, 5);
   }
 
-  void _showDecadeMysteryDialog(BuildContext context) {
-    final m = widget.mystery;
-    if (m == null || !mounted) return;
+  PrayerDialogState _buildPrayerDialogState() {
+    final label = _safeCurrentPrayerLabel;
+    final int lastStepIndex = Data.rosaryBeadSteps.length - 1;
+    final int clampedCounter = _counter.clamp(0, lastStepIndex);
+    final stepPrayers = _currentPrayers.isNotEmpty
+        ? _currentPrayers
+        : Data.rosaryBeadSteps[clampedCounter].prayers;
+    final int currentStepLastPrayer = stepPrayers.isEmpty
+        ? 0
+        : stepPrayers.length - 1;
+    final bool canPrev = _counter > 0 || _orderPrayer > 0;
+    final bool canNext =
+        _counter < lastStepIndex || _orderPrayer < currentStepLastPrayer;
+
+    return PrayerDialogState(
+      prayer: label.isEmpty ? '…' : label,
+      currentMysteryOrder: widget.mystery != null
+          ? _effectiveMeditationOrderForMysteryGlass()
+          : null,
+      errorMessage: _currentError?.userMessage ?? '',
+      canGoPrevious: canPrev,
+      canGoNext: canNext,
+      isVoiceActive: _isplaying && _isPrayersAudioPlaying,
+    );
+  }
+
+  void _syncPrayerDialogState() {
+    final next = _buildPrayerDialogState();
+    if (_prayerDialogStateNotifier.value != next) {
+      _prayerDialogStateNotifier.value = next;
+    }
+  }
+
+  void _showCurrentPrayerDialog(BuildContext context) {
+    if (!mounted) return;
+    _syncPrayerDialogState();
     showDialog(
       context: context,
       builder: (BuildContext dialogContext) {
         return PrayerDialog(
-          prayer: 'Misterio',
+          stateListenable: _prayerDialogStateNotifier,
+          mode: PrayerDialogMode.prayer,
+          mystery: widget.mystery,
+          onPreviousPrayer: _decrementCounter,
+          onNextPrayer: _incrementCounter,
+        );
+      },
+    );
+  }
+
+  void _showDecadeMysteryDialog(BuildContext context) {
+    final m = widget.mystery;
+    if (m == null || !mounted) return;
+    _syncPrayerDialogState();
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return PrayerDialog(
+          stateListenable: _prayerDialogStateNotifier,
+          mode: PrayerDialogMode.mystery,
           mystery: m,
-          currentMysteryOrder: _effectiveMeditationOrderForMysteryGlass(),
-          errorMessage: _currentError?.userMessage ?? '',
+          initialMysteryOrder: _effectiveMeditationOrderForMysteryGlass(),
+          initialAutoFollowMystery: _autoFollowMysteryInDialog,
+          onAutoFollowMysteryChanged: (value) {
+            _autoFollowMysteryInDialog = value;
+            _preferencesService.setAutoFollowMysteryInDialog(value);
+          },
         );
       },
     );
@@ -917,7 +994,9 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
         _orderMystery = Data.rosaryBeadSteps[anchor.beadIndex].orderMystery;
         _isDecrement = false;
         _pendingProgressRestore = false;
+        _maybeUpdateMysteryGlassLabelFromPill();
       });
+      _syncPrayerDialogState();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _syncHandlerParams();
@@ -934,9 +1013,12 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
       _counter = anchor.beadIndex.clamp(0, rosaryBeadCount - 1);
       _orderPrayer = anchor.misterioPrayerIndex;
       _orderMystery = Data.rosaryBeadSteps[_counter].orderMystery;
+      _currentPrayers = Data.rosaryBeadSteps[_counter].prayers;
       _isDecrement = false;
       _pendingProgressRestore = false;
+      _maybeUpdateMysteryGlassLabelFromPill();
     });
+    _syncPrayerDialogState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1110,6 +1192,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           setState(() {
             _isplaying = state.playing;
           });
+          _syncPrayerDialogState();
         }
       }
     });
@@ -1130,10 +1213,13 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
             setState(() {
               _counter = hCounter;
               _orderPrayer = hOrderPrayer;
+              _oldCounter = hCounter;
+              _oldOrderPrayer = hOrderPrayer;
               if (hOrderMystery != null) _orderMystery = hOrderMystery;
               _currentPrayers = Data.rosaryBeadSteps[hCounter].prayers;
               _maybeUpdateMysteryGlassLabelFromPill();
             });
+            _syncPrayerDialogState();
             _savePrefs();
             _persistProgressSnapshotFromState();
           }
@@ -1865,23 +1951,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
             label: _safeCurrentPrayerLabel.isEmpty
                 ? '…'
                 : _safeCurrentPrayerLabel,
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (BuildContext dialogContext) {
-                  final label = _safeCurrentPrayerLabel;
-                  final isMisterio = label == 'Misterio';
-                  return PrayerDialog(
-                    prayer: label.isEmpty ? '…' : label,
-                    mystery: widget.mystery,
-                    currentMysteryOrder: isMisterio && widget.mystery != null
-                        ? _effectiveMeditationOrderForMysteryGlass()
-                        : null,
-                    errorMessage: _currentError?.userMessage ?? '',
-                  );
-                },
-              );
-            },
+            onPressed: () => _showCurrentPrayerDialog(context),
             trailing: const Icon(
               Icons.info_outline,
               size: AppLayout.infoIconSize,
@@ -2069,23 +2139,7 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
             label: _safeCurrentPrayerLabel.isEmpty
                 ? '…'
                 : _safeCurrentPrayerLabel,
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (BuildContext dialogContext) {
-                  final label = _safeCurrentPrayerLabel;
-                  final isMisterio = label == 'Misterio';
-                  return PrayerDialog(
-                    prayer: label.isEmpty ? '…' : label,
-                    mystery: widget.mystery,
-                    currentMysteryOrder: isMisterio && widget.mystery != null
-                        ? _effectiveMeditationOrderForMysteryGlass()
-                        : null,
-                    errorMessage: _currentError?.userMessage ?? '',
-                  );
-                },
-              );
-            },
+            onPressed: () => _showCurrentPrayerDialog(context),
             trailing: const Icon(
               Icons.info_outline,
               size: AppLayout.infoIconSize,
@@ -2366,11 +2420,7 @@ Widget _prayGlassMysteryTripleBar({
               child: Center(
                 child: Opacity(
                   opacity: enabled ? 1.0 : 0.38,
-                  child: Icon(
-                    icon,
-                    color: AppPrayGlass.onGlassText,
-                    size: 28,
-                  ),
+                  child: Icon(icon, color: AppPrayGlass.onGlassText, size: 28),
                 ),
               ),
             ),
@@ -2477,7 +2527,11 @@ Widget _prayGlassMysteryTripleBar({
                         bottomLeft: Radius.circular(AppPrayGlass.pillRadius),
                       ),
                     ),
-                    Container(width: 1, height: _prayGlassCardNavHeight, color: dividerColor),
+                    Container(
+                      width: 1,
+                      height: _prayGlassCardNavHeight,
+                      color: dividerColor,
+                    ),
                     navHalfButton(
                       tooltip: 'Misterio siguiente',
                       icon: Icons.chevron_right_rounded,
@@ -2542,11 +2596,7 @@ Widget _prayGlassPlaybackTripleBar({
             child: SizedBox(
               height: _prayGlassCardNavHeight,
               child: Center(
-                child: Icon(
-                  icon,
-                  color: AppPrayGlass.onGlassText,
-                  size: 28,
-                ),
+                child: Icon(icon, color: AppPrayGlass.onGlassText, size: 28),
               ),
             ),
           ),
@@ -2582,8 +2632,9 @@ Widget _prayGlassPlaybackTripleBar({
                 child: Material(
                   key: playButtonKey,
                   color: isPlaying
-                      ? AppColors.colorCircularProgressIndicator
-                          .withValues(alpha: 0.16)
+                      ? AppColors.colorCircularProgressIndicator.withValues(
+                          alpha: 0.16,
+                        )
                       : Colors.white.withValues(alpha: 0.06),
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(AppPrayGlass.pillRadius - 1),
@@ -2656,7 +2707,11 @@ Widget _prayGlassPlaybackTripleBar({
                         bottomLeft: Radius.circular(AppPrayGlass.pillRadius),
                       ),
                     ),
-                    Container(width: 1, height: _prayGlassCardNavHeight, color: dividerColor),
+                    Container(
+                      width: 1,
+                      height: _prayGlassCardNavHeight,
+                      color: dividerColor,
+                    ),
                     navHalfButton(
                       key: nextButtonKey,
                       tooltip: 'Oración siguiente',

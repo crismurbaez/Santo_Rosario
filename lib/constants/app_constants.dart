@@ -122,6 +122,7 @@ abstract class AppPreferencesKeys {
   static const savePrayerProgressEnabled = 'save_prayer_progress_enabled';
   static const prayerProgressSnapshot = 'prayer_progress_snapshot';
   static const rosaryAlarmsJson = 'rosary_alarms_json_v1';
+  static const autoFollowMysteryInDialog = 'auto_follow_mystery_in_dialog';
 }
 
 /// Layout y texto compartidos por la pantalla de alarmas / calendario.

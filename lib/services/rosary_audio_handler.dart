@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:santo_rosario/constants/app_constants.dart';
 import 'package:santo_rosario/data/models/data.dart';
@@ -16,12 +18,19 @@ class RosaryAudioHandler extends BaseAudioHandler {
   bool _isPrayersAudioPlaying = true;
   bool _isSessionActive = false;
 
+  // Control de concurrencia para evitar carreras entre setAsset / completion
+  int _playRequestId = 0;
+  bool _isAdvancing = false;
+
   RosaryAudioHandler() {
+    // Asegurar que la voz nunca quede en modo bucle.
+    unawaited(_prayerPlayer.setLoopMode(LoopMode.off));
+
     // Escuchar cambios en el estado del reproductor de oraciones
     _prayerPlayer.playbackEventStream.listen(_broadcastState);
     _prayerPlayer.processingStateStream.listen((state) {
       if (state == ProcessingState.completed) {
-        _handlePlaybackCompleted();
+        unawaited(_handlePlaybackCompleted());
       }
     });
   }
@@ -43,6 +52,7 @@ class RosaryAudioHandler extends BaseAudioHandler {
   @override
   Future<void> pause() async {
     _isSessionActive = false;
+    _playRequestId++;
     await _prayerPlayer.pause();
     await _backgroundPlayer.pause();
     _updatePlaybackState();
@@ -51,6 +61,7 @@ class RosaryAudioHandler extends BaseAudioHandler {
   @override
   Future<void> stop() async {
     _isSessionActive = false;
+    _playRequestId++;
     await _prayerPlayer.stop();
     await _backgroundPlayer.stop();
     playbackState.add(
@@ -64,7 +75,7 @@ class RosaryAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> skipToNext() async {
-    final wasPlaying = _prayerPlayer.playing;
+    final wasPlaying = _prayerPlayer.playing || _isSessionActive;
     _incrementCounter();
     if (wasPlaying && _isPrayersAudioPlaying) {
       await _playCurrentStep();
@@ -73,7 +84,7 @@ class RosaryAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> skipToPrevious() async {
-    final wasPlaying = _prayerPlayer.playing;
+    final wasPlaying = _prayerPlayer.playing || _isSessionActive;
     _decrementCounter();
     if (wasPlaying && _isPrayersAudioPlaying) {
       await _playCurrentStep();
@@ -94,7 +105,8 @@ class RosaryAudioHandler extends BaseAudioHandler {
     if (orderPrayer != null) _orderPrayer = orderPrayer;
     if (orderMystery != null) _orderMystery = orderMystery;
     if (mystery != null) _mystery = mystery;
-    if (isBackgroundMusicPlaying != null && isBackgroundMusicPlaying != _isBackgroundMusicPlaying) {
+    if (isBackgroundMusicPlaying != null &&
+        isBackgroundMusicPlaying != _isBackgroundMusicPlaying) {
       _isBackgroundMusicPlaying = isBackgroundMusicPlaying;
       if (!_isBackgroundMusicPlaying) {
         _backgroundPlayer.pause();
@@ -102,9 +114,11 @@ class RosaryAudioHandler extends BaseAudioHandler {
         _startBackgroundMusic();
       }
     }
-    if (isPrayersAudioPlaying != null && isPrayersAudioPlaying != _isPrayersAudioPlaying) {
+    if (isPrayersAudioPlaying != null &&
+        isPrayersAudioPlaying != _isPrayersAudioPlaying) {
       _isPrayersAudioPlaying = isPrayersAudioPlaying;
       if (!_isPrayersAudioPlaying) {
+        _playRequestId++;
         _prayerPlayer.pause();
       } else if (_isSessionActive) {
         _playCurrentStep();
@@ -115,28 +129,71 @@ class RosaryAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> _playCurrentStep() async {
-    final step = Data.rosaryBeadSteps[_counter];
+    final int requestId = ++_playRequestId;
+    final int safeCounter = _counter.clamp(0, Data.rosaryBeadSteps.length - 1);
+    final step = Data.rosaryBeadSteps[safeCounter];
     final prayers = step.prayers;
-    final prayerLabel = prayers[_orderPrayer.clamp(0, prayers.length - 1)];
+    final int safeOrderPrayer =
+        prayers.isEmpty ? 0 : _orderPrayer.clamp(0, prayers.length - 1);
+    final prayerLabel = prayers.isEmpty ? '' : prayers[safeOrderPrayer];
 
     String? assetPath;
     if (Data.prayersSounds.containsKey(prayerLabel)) {
       assetPath = Data.prayersSounds[prayerLabel];
     }
 
-    if (prayerLabel == 'Misterio') {
-      String soundMystery = '${_mystery}${_orderMystery.toString()}';
+    if (prayerLabel == 'Misterio' && _mystery != null) {
+      final int mysteryNum = (_orderMystery <= 0
+              ? step.orderMystery
+              : _orderMystery)
+          .clamp(1, 5);
+      final String soundMystery = '$_mystery$mysteryNum';
       assetPath = Data.prayersSounds[soundMystery];
     }
 
     if (assetPath != null) {
       try {
-        await _prayerPlayer.setAsset(assetPath);
-        await _prayerPlayer.seek(Duration.zero);
+        // IMPORTANTE: Llamar a stop() antes de setAsset() destruye la instancia
+        // interna del reproductor nativo/web. Esto evita un bug de
+        // just_audio 0.10 + just_audio_web 0.4 donde _playlist reutiliza el
+        // mismo ID y just_audio_web devuelve siempre el primer audio en caché
+        // aunque cambie assetPath.
+        // Como _broadcastState usa `_isSessionActive`, stop() no apaga el botón Play.
+        await _prayerPlayer.stop();
+        if (requestId != _playRequestId ||
+            !_isSessionActive ||
+            !_isPrayersAudioPlaying) {
+          return;
+        }
+
+        await _prayerPlayer.setAsset(
+          assetPath,
+          initialPosition: Duration.zero,
+        );
+        if (requestId != _playRequestId ||
+            !_isSessionActive ||
+            !_isPrayersAudioPlaying) {
+          return;
+        }
+
+        await _prayerPlayer.setLoopMode(LoopMode.off);
+        if (requestId != _playRequestId ||
+            !_isSessionActive ||
+            !_isPrayersAudioPlaying) {
+          return;
+        }
+
         _updateMediaItem(title: prayerLabel);
-        _prayerPlayer.play();
+        unawaited(
+          _prayerPlayer.play().catchError((Object e, StackTrace st) {
+            debugPrint(
+              '[RosaryAudioHandler] Error al reproducir $assetPath: $e',
+            );
+          }),
+        );
       } catch (e) {
-        print('Error setting asset: $e');
+        if (e is PlayerInterruptedException) return;
+        debugPrint('[RosaryAudioHandler] Error setting asset ($assetPath): $e');
       }
     } else {
       // Si no hay asset, detener el audio y actualizar media item
@@ -150,27 +207,36 @@ class RosaryAudioHandler extends BaseAudioHandler {
     await _backgroundPlayer.setAsset(AppAssets.soundAveMariaBackground);
     await _backgroundPlayer.setLoopMode(LoopMode.all);
     await _backgroundPlayer.setVolume(AppAudio.backgroundMusicVolume);
-    _backgroundPlayer.play();
+    unawaited(_backgroundPlayer.play());
   }
 
-  void _handlePlaybackCompleted() {
-    // Si estamos en la última cuenta y última oración, detenemos solo la oración.
-    // Mantenemos la música de fondo activa.
-    final step = Data.rosaryBeadSteps[_counter];
-    // SI el contador es mayor o igual a la longitud total de rosario y
-    // además el orden de la oración es mayor o igual a la longitud del array que hay en esa cuenta (step)
-    // quiere decir que llegamos al final del rosario
-    if (_counter >= Data.rosaryBeadSteps.length - 1 &&
-        _orderPrayer >= step.prayers.length - 1) {
+  Future<void> _handlePlaybackCompleted() async {
+    if (!_isSessionActive || !_isPrayersAudioPlaying || _isAdvancing) {
       return;
     }
 
-    _incrementCounter();
-    _playCurrentStep();
+    // Si estamos en la última cuenta y última oración, detenemos solo la oración.
+    // Mantenemos la música de fondo activa.
+    final step =
+        Data.rosaryBeadSteps[_counter.clamp(0, Data.rosaryBeadSteps.length - 1)];
+    if (_counter >= Data.rosaryBeadSteps.length - 1 &&
+        _orderPrayer >= step.prayers.length - 1) {
+      await _prayerPlayer.pause();
+      return;
+    }
+
+    _isAdvancing = true;
+    try {
+      _incrementCounter();
+      await _playCurrentStep();
+    } finally {
+      _isAdvancing = false;
+    }
   }
 
   void _incrementCounter() {
-    final step = Data.rosaryBeadSteps[_counter];
+    final step =
+        Data.rosaryBeadSteps[_counter.clamp(0, Data.rosaryBeadSteps.length - 1)];
     if (_orderPrayer < step.prayers.length - 1) {
       _orderPrayer++;
     } else {
@@ -199,13 +265,14 @@ class RosaryAudioHandler extends BaseAudioHandler {
   }
 
   void _updateMediaItem({String? title}) {
-    final step = Data.rosaryBeadSteps[_counter];
+    final step =
+        Data.rosaryBeadSteps[_counter.clamp(0, Data.rosaryBeadSteps.length - 1)];
     final label =
         title ?? step.prayers[_orderPrayer.clamp(0, step.prayers.length - 1)];
 
     mediaItem.add(
       MediaItem(
-        id: 'rosary_step_$_counter\_$_orderPrayer',
+        id: 'rosary_step_${_counter}_$_orderPrayer',
         album: 'Santo Rosario - $_mystery',
         title: label,
         artist: 'Santo Rosario',
