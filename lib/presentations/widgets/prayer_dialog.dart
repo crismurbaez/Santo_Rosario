@@ -230,15 +230,34 @@ class _PrayerDialogState extends State<PrayerDialog> {
                         fontSize: 20,
                       ),
                 )
-              : Text(
-                  meditation == null
-                      ? 'Meditación no disponible'
-                      : meditation.meditation,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: _goldTitleColor,
-                        fontSize: 20,
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (displayedMysteryOrder != null) ...[
+                      Text(
+                        '$displayedMysteryOrderº Misterio',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.82),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
+                        ),
                       ),
+                      const SizedBox(height: 4),
+                    ],
+                    Text(
+                      meditation == null
+                          ? 'Meditación no disponible'
+                          : meditation.meditation,
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                color: _goldTitleColor,
+                                fontSize: 20,
+                              ),
+                    ),
+                  ],
                 ),
           content: !showMeditationView
               ? SingleChildScrollView(
