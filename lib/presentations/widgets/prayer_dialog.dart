@@ -56,15 +56,15 @@ class PrayerDialogState {
 
   @override
   int get hashCode => Object.hash(
-        prayer,
-        currentMysteryOrder,
-        errorMessage,
-        canGoPrevious,
-        canGoNext,
-        canGoPreviousMystery,
-        canGoNextMystery,
-        isVoiceActive,
-      );
+    prayer,
+    currentMysteryOrder,
+    errorMessage,
+    canGoPrevious,
+    canGoNext,
+    canGoPreviousMystery,
+    canGoNextMystery,
+    isVoiceActive,
+  );
 }
 
 class PrayerDialog extends StatefulWidget {
@@ -172,11 +172,7 @@ class _PrayerDialogState extends State<PrayerDialog> {
             width: 48,
             height: 48,
             child: Center(
-              child: Icon(
-                Icons.close,
-                color: _closeIconColor,
-                size: 26,
-              ),
+              child: Icon(Icons.close, color: _closeIconColor, size: 26),
             ),
           ),
         ),
@@ -190,12 +186,15 @@ class _PrayerDialogState extends State<PrayerDialog> {
       valueListenable: widget.stateListenable,
       builder: (context, liveState, _) {
         final bool isMysteryMode = widget.mode == PrayerDialogMode.mystery;
-        final String displayedPrayer =
-            isMysteryMode ? 'Misterio' : liveState.prayer;
+        final String displayedPrayer = isMysteryMode
+            ? 'Misterio'
+            : liveState.prayer;
         final int? displayedMysteryOrder = liveState.currentMysteryOrder;
 
         final bool showMeditationView =
-            isMysteryMode || displayedPrayer.isEmpty || displayedPrayer == 'Misterio';
+            isMysteryMode ||
+            displayedPrayer.isEmpty ||
+            displayedPrayer == 'Misterio';
 
         MysteriesMeditations? meditation;
         if (showMeditationView &&
@@ -217,7 +216,7 @@ class _PrayerDialogState extends State<PrayerDialog> {
             : liveState.canGoNext;
 
         return AlertDialog(
-          backgroundColor: const Color.fromRGBO(29, 64, 76, 0.5),
+          backgroundColor: const Color.fromRGBO(29, 64, 76, 0.8),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15.0),
           ),
@@ -226,9 +225,9 @@ class _PrayerDialogState extends State<PrayerDialog> {
                   displayedPrayer,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: _goldTitleColor,
-                        fontSize: 20,
-                      ),
+                    color: _goldTitleColor,
+                    fontSize: 20,
+                  ),
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -251,11 +250,8 @@ class _PrayerDialogState extends State<PrayerDialog> {
                           ? 'Meditación no disponible'
                           : meditation.meditation,
                       textAlign: TextAlign.center,
-                      style:
-                          Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                color: _goldTitleColor,
-                                fontSize: 20,
-                              ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(color: _goldTitleColor, fontSize: 20),
                     ),
                   ],
                 ),
@@ -266,9 +262,9 @@ class _PrayerDialogState extends State<PrayerDialog> {
                     Data.prayers[displayedPrayer] ?? '',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: Colors.white,
-                          fontSize: 16,
-                        ),
+                      color: Colors.white,
+                      fontSize: 16,
+                    ),
                   ),
                 )
               : SingleChildScrollView(
@@ -280,11 +276,8 @@ class _PrayerDialogState extends State<PrayerDialog> {
                         Text(
                           'No pudimos cargar esta meditación en este momento.\nPuedes continuar con la siguiente cuenta.',
                           textAlign: TextAlign.center,
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                  ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: Colors.white, fontSize: 16),
                         )
                       else
                         Image.asset(
@@ -298,17 +291,12 @@ class _PrayerDialogState extends State<PrayerDialog> {
                         child: Text(
                           meditation == null
                               ? (liveState.errorMessage.isEmpty
-                                  ? 'Intenta nuevamente en unos segundos.'
-                                  : liveState.errorMessage)
+                                    ? 'Intenta nuevamente en unos segundos.'
+                                    : liveState.errorMessage)
                               : meditation.scriptural,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontSize: 16,
-                              ),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(color: Colors.white, fontSize: 16),
                         ),
                       ),
                     ],
