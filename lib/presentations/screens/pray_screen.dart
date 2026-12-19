@@ -114,7 +114,6 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
   final _errorReporter = ErrorReporter();
 
   late final ValueNotifier<PrayerDialogState> _prayerDialogStateNotifier;
-  bool _autoFollowMysteryInDialog = true;
 
   late final AnimationController _tutorialArrowPulseController;
   late final Animation<double> _tutorialArrowPulse;
@@ -331,15 +330,12 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
         .getPrayerAudioPlaying();
     final backgroundMusicPlaying = await _preferencesService
         .getBackgroundMusicPlaying();
-    final autoFollowMystery = await _preferencesService
-        .getAutoFollowMysteryInDialog();
     await _buildHelpMessageQueueOnce();
     await _tryRestorePrayerProgress();
     if (!mounted) return;
     setState(() {
       _isPrayersAudioPlaying = prayersAudioPlaying;
       _isBackgroundMusicPlaying = backgroundMusicPlaying;
-      _autoFollowMysteryInDialog = autoFollowMystery;
       if (widget.launchFromAlarmAutoStartGuidedAudio) {
         _isPrayersAudioPlaying = true;
         _isplaying = true;
@@ -903,6 +899,12 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
     final bool canPrev = _counter > 0 || _orderPrayer > 0;
     final bool canNext =
         _counter < lastStepIndex || _orderPrayer < currentStepLastPrayer;
+    final bool mysteryNavAvailable =
+        widget.mystery != null && _loadedImages != null;
+    final bool canPrevMystery =
+        mysteryNavAvailable && _previousMisterioAnchorPosition() != null;
+    final bool canNextMystery =
+        mysteryNavAvailable && _nextMisterioAnchorPosition() != null;
 
     return PrayerDialogState(
       prayer: label.isEmpty ? '…' : label,
@@ -912,6 +914,8 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
       errorMessage: _currentError?.userMessage ?? '',
       canGoPrevious: canPrev,
       canGoNext: canNext,
+      canGoPreviousMystery: canPrevMystery,
+      canGoNextMystery: canNextMystery,
       isVoiceActive: _isplaying && _isPrayersAudioPlaying,
     );
   }
@@ -933,8 +937,8 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           stateListenable: _prayerDialogStateNotifier,
           mode: PrayerDialogMode.prayer,
           mystery: widget.mystery,
-          onPreviousPrayer: _decrementCounter,
-          onNextPrayer: _incrementCounter,
+          onPrevious: _decrementCounter,
+          onNext: _incrementCounter,
         );
       },
     );
@@ -951,12 +955,8 @@ class _PrayScreenState extends ConsumerState<PrayScreen>
           stateListenable: _prayerDialogStateNotifier,
           mode: PrayerDialogMode.mystery,
           mystery: m,
-          initialMysteryOrder: _effectiveMeditationOrderForMysteryGlass(),
-          initialAutoFollowMystery: _autoFollowMysteryInDialog,
-          onAutoFollowMysteryChanged: (value) {
-            _autoFollowMysteryInDialog = value;
-            _preferencesService.setAutoFollowMysteryInDialog(value);
-          },
+          onPrevious: () => _onJumpToAdjacentMisterio(-1),
+          onNext: () => _onJumpToAdjacentMisterio(1),
         );
       },
     );

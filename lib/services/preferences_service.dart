@@ -90,16 +90,4 @@ class PreferencesService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(AppPreferencesKeys.prayerProgressSnapshot);
   }
-
-  /// Por defecto [true]: al abrir la ventana de misterio desde el botón
-  /// «Misterios», cambia automáticamente cuando el rosario pasa a otro misterio.
-  Future<bool> getAutoFollowMysteryInDialog() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(AppPreferencesKeys.autoFollowMysteryInDialog) ?? true;
-  }
-
-  Future<void> setAutoFollowMysteryInDialog(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(AppPreferencesKeys.autoFollowMysteryInDialog, value);
-  }
 }

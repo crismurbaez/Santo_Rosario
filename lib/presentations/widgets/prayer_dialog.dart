@@ -2,20 +2,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../data/models/data.dart';
-import 'mystery_switch.dart';
 
 /// Modo de apertura de [PrayerDialog].
 enum PrayerDialogMode {
   /// Abierto desde el botón de la oración actual:
   /// muestra en vivo la oración actual (o el misterio cuando corresponde),
-  /// ofrece flechas `<` y `>` para avance/retroceso manual y se actualiza
+  /// ofrece flechas `<` y `>` para avanzar/retroceder oraciones y se actualiza
   /// automáticamente cuando la voz está activa.
   prayer,
 
   /// Abierto desde el botón de Misterios:
   /// mantiene siempre visible la meditación del misterio mientras avanzan las
-  /// oraciones y permite elegir si cambia automáticamente al pasar de misterio
-  /// o si permanece fijo en el misterio actual.
+  /// oraciones, cambia automáticamente al pasar de misterio y ofrece flechas
+  /// `<` y `>` para avanzar o retroceder entre misterios.
   mystery,
 }
 
@@ -26,6 +25,8 @@ class PrayerDialogState {
   final String errorMessage;
   final bool canGoPrevious;
   final bool canGoNext;
+  final bool canGoPreviousMystery;
+  final bool canGoNextMystery;
   final bool isVoiceActive;
 
   const PrayerDialogState({
@@ -34,6 +35,8 @@ class PrayerDialogState {
     required this.errorMessage,
     this.canGoPrevious = true,
     this.canGoNext = true,
+    this.canGoPreviousMystery = false,
+    this.canGoNextMystery = false,
     this.isVoiceActive = false,
   });
 
@@ -46,6 +49,8 @@ class PrayerDialogState {
         other.errorMessage == errorMessage &&
         other.canGoPrevious == canGoPrevious &&
         other.canGoNext == canGoNext &&
+        other.canGoPreviousMystery == canGoPreviousMystery &&
+        other.canGoNextMystery == canGoNextMystery &&
         other.isVoiceActive == isVoiceActive;
   }
 
@@ -56,6 +61,8 @@ class PrayerDialogState {
         errorMessage,
         canGoPrevious,
         canGoNext,
+        canGoPreviousMystery,
+        canGoNextMystery,
         isVoiceActive,
       );
 }
@@ -64,22 +71,16 @@ class PrayerDialog extends StatefulWidget {
   final ValueListenable<PrayerDialogState> stateListenable;
   final PrayerDialogMode mode;
   final String? mystery;
-  final int? initialMysteryOrder;
-  final bool initialAutoFollowMystery;
-  final ValueChanged<bool>? onAutoFollowMysteryChanged;
-  final VoidCallback? onPreviousPrayer;
-  final VoidCallback? onNextPrayer;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   const PrayerDialog({
     super.key,
     required this.stateListenable,
     required this.mode,
     this.mystery,
-    this.initialMysteryOrder,
-    this.initialAutoFollowMystery = true,
-    this.onAutoFollowMysteryChanged,
-    this.onPreviousPrayer,
-    this.onNextPrayer,
+    this.onPrevious,
+    this.onNext,
   });
 
   @override
@@ -91,18 +92,7 @@ class _PrayerDialogState extends State<PrayerDialog> {
   static const Color _closeIconColor = Color.fromARGB(255, 255, 192, 121);
 
   final ScrollController _scrollController = ScrollController();
-
-  late bool _autoFollowMystery;
-  late int? _pinnedMysteryOrder;
   String? _lastContentKey;
-
-  @override
-  void initState() {
-    super.initState();
-    _autoFollowMystery = widget.initialAutoFollowMystery;
-    _pinnedMysteryOrder =
-        widget.initialMysteryOrder ?? widget.stateListenable.value.currentMysteryOrder;
-  }
 
   @override
   void dispose() {
@@ -129,19 +119,7 @@ class _PrayerDialogState extends State<PrayerDialog> {
     });
   }
 
-  void _toggleAutoFollowMystery(bool nextValue, int? liveMysteryOrder) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (!nextValue) {
-        // Al desactivar, congelamos el misterio que se estaba viendo.
-        _pinnedMysteryOrder = liveMysteryOrder ?? _pinnedMysteryOrder;
-      }
-      _autoFollowMystery = nextValue;
-    });
-    widget.onAutoFollowMysteryChanged?.call(nextValue);
-  }
-
-  Widget _buildPrayerNavButton({
+  Widget _buildNavButton({
     required String tooltip,
     required IconData icon,
     required bool enabled,
@@ -214,12 +192,7 @@ class _PrayerDialogState extends State<PrayerDialog> {
         final bool isMysteryMode = widget.mode == PrayerDialogMode.mystery;
         final String displayedPrayer =
             isMysteryMode ? 'Misterio' : liveState.prayer;
-
-        final int? displayedMysteryOrder = isMysteryMode
-            ? (_autoFollowMystery
-                ? (liveState.currentMysteryOrder ?? _pinnedMysteryOrder)
-                : _pinnedMysteryOrder)
-            : liveState.currentMysteryOrder;
+        final int? displayedMysteryOrder = liveState.currentMysteryOrder;
 
         final bool showMeditationView =
             isMysteryMode || displayedPrayer.isEmpty || displayedPrayer == 'Misterio';
@@ -235,6 +208,13 @@ class _PrayerDialogState extends State<PrayerDialog> {
             ? 'mystery_${widget.mystery}_$displayedMysteryOrder'
             : 'prayer_$displayedPrayer';
         _scheduleScrollResetIfContentChanged(contentKey);
+
+        final bool canPrev = isMysteryMode
+            ? liveState.canGoPreviousMystery
+            : liveState.canGoPrevious;
+        final bool canNext = isMysteryMode
+            ? liveState.canGoNextMystery
+            : liveState.canGoNext;
 
         return AlertDialog(
           backgroundColor: const Color.fromRGBO(29, 64, 76, 0.5),
@@ -317,96 +297,27 @@ class _PrayerDialogState extends State<PrayerDialog> {
                 ),
           actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
           actions: <Widget>[
-            if (!isMysteryMode)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildPrayerNavButton(
-                    tooltip: 'Oración anterior',
-                    icon: Icons.chevron_left_rounded,
-                    enabled: liveState.canGoPrevious,
-                    onTap: widget.onPreviousPrayer,
-                  ),
-                  _buildCloseButton(context),
-                  _buildPrayerNavButton(
-                    tooltip: 'Oración siguiente',
-                    icon: Icons.chevron_right_rounded,
-                    enabled: liveState.canGoNext,
-                    onTap: widget.onNextPrayer,
-                  ),
-                ],
-              )
-            else
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Material(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _toggleAutoFollowMystery(
-                        !_autoFollowMystery,
-                        liveState.currentMysteryOrder,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text(
-                                    'Cambio automático',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    _autoFollowMystery
-                                        ? 'Cambia al avanzar al siguiente misterio'
-                                        : 'Permanece fijo en este misterio',
-                                    style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.75),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            MysterySwitch(
-                              value: _autoFollowMystery,
-                              scale: 0.9,
-                              onChanged: (value) => _toggleAutoFollowMystery(
-                                value,
-                                liveState.currentMysteryOrder,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Center(child: _buildCloseButton(context)),
-                ],
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildNavButton(
+                  tooltip:
+                      isMysteryMode ? 'Misterio anterior' : 'Oración anterior',
+                  icon: Icons.chevron_left_rounded,
+                  enabled: canPrev,
+                  onTap: widget.onPrevious,
+                ),
+                _buildCloseButton(context),
+                _buildNavButton(
+                  tooltip: isMysteryMode
+                      ? 'Misterio siguiente'
+                      : 'Oración siguiente',
+                  icon: Icons.chevron_right_rounded,
+                  enabled: canNext,
+                  onTap: widget.onNext,
+                ),
+              ],
+            ),
           ],
         );
       },
