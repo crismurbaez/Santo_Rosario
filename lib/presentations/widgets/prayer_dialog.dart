@@ -314,26 +314,45 @@ class _PrayerDialogState extends State<PrayerDialog> {
                     ],
                   ),
                 ),
-          actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           actions: <Widget>[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _buildNavButton(
-                  tooltip:
-                      isMysteryMode ? 'Misterio anterior' : 'Oración anterior',
-                  icon: Icons.chevron_left_rounded,
-                  enabled: canPrev,
-                  onTap: widget.onPrevious,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildNavButton(
+                      tooltip: isMysteryMode
+                          ? 'Misterio anterior'
+                          : 'Oración anterior',
+                      icon: Icons.chevron_left_rounded,
+                      enabled: canPrev,
+                      onTap: widget.onPrevious,
+                    ),
+                    _buildCloseButton(context),
+                    _buildNavButton(
+                      tooltip: isMysteryMode
+                          ? 'Misterio siguiente'
+                          : 'Oración siguiente',
+                      icon: Icons.chevron_right_rounded,
+                      enabled: canNext,
+                      onTap: widget.onNext,
+                    ),
+                  ],
                 ),
-                _buildCloseButton(context),
-                _buildNavButton(
-                  tooltip: isMysteryMode
-                      ? 'Misterio siguiente'
-                      : 'Oración siguiente',
-                  icon: Icons.chevron_right_rounded,
-                  enabled: canNext,
-                  onTap: widget.onNext,
+                const SizedBox(height: 4),
+                Text(
+                  isMysteryMode
+                      ? 'Avance por misterios'
+                      : 'Avance por oraciones',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.3,
+                  ),
                 ),
               ],
             ),
